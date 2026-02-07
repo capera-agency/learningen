@@ -68,6 +68,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     // Configura ricalcolo automatico delle ore
     setupHoursRecalculation();
+
+    // Inizializza strumento pagine a colori
+    initColorPagesTool();
     
     // Rimuovi backdrop se rimane dopo la chiusura delle modali
     const modals = ['courseModal', 'lessonsModal', 'lessonPreviewModal', 'questionsModal', 'finalReportModal', 'trainAIModal', 'preferencesModal', 'notificationsModal', 'collaborationModal', 'versionHistoryModal', 'versionCompareModal', 'aiAnalysisModal', 'exportModal', 'validationModal'];
@@ -6132,5 +6135,206 @@ function destroyCharts() {
         dashboardCharts.revenue.destroy();
         dashboardCharts.revenue = null;
     }
+}
+
+function initColorPagesTool() {
+    const totalInput = document.getElementById('colorPagesTotal');
+    const rangesInput = document.getElementById('colorPagesRanges');
+    const countBadge = document.getElementById('colorPagesCount');
+    const percentBadge = document.getElementById('colorPagesPercent');
+    const normalizedEl = document.getElementById('colorPagesNormalized');
+    const errorEl = document.getElementById('colorPagesError');
+    const clearBtn = document.getElementById('colorPagesClearBtn');
+    const copyBtn = document.getElementById('colorPagesCopyBtn');
+
+    if (!totalInput || !rangesInput || !countBadge || !percentBadge || !normalizedEl || !errorEl || !clearBtn || !copyBtn) {
+        return;
+    }
+
+    const refresh = () => {
+        const totalValue = parseInt(totalInput.value, 10);
+        const total = Number.isFinite(totalValue) && totalValue > 0 ? totalValue : null;
+        const result = parseColorPagesRanges(rangesInput.value, total);
+
+        countBadge.textContent = `${result.count} pagine a colori`;
+        percentBadge.textContent = total ? `${((result.count / total) * 100).toFixed(1)}%` : '—';
+        normalizedEl.textContent = `Intervalli normalizzati: ${result.normalized}`;
+
+        if (result.messages.length > 0) {
+            errorEl.textContent = result.messages.join(' ');
+            errorEl.classList.remove('d-none');
+        } else {
+            errorEl.textContent = '';
+            errorEl.classList.add('d-none');
+        }
+
+        copyBtn.disabled = result.count === 0 || result.normalized === '-';
+        copyBtn.dataset.copyValue = result.normalized === '-' ? '' : result.normalized;
+    };
+
+    clearBtn.addEventListener('click', () => {
+        totalInput.value = '';
+        rangesInput.value = '';
+        refresh();
+        totalInput.focus();
+    });
+
+    copyBtn.addEventListener('click', async () => {
+        const text = copyBtn.dataset.copyValue;
+        if (!text) return;
+        try {
+            await copyTextToClipboard(text);
+            if (typeof showToast === 'function') {
+                showToast('Intervalli copiati negli appunti', 'success');
+            }
+        } catch (error) {
+            if (typeof showToast === 'function') {
+                showToast('Copia non riuscita', 'error');
+            }
+        }
+    });
+
+    totalInput.addEventListener('input', refresh);
+    rangesInput.addEventListener('input', refresh);
+    totalInput.addEventListener('change', refresh);
+    rangesInput.addEventListener('change', refresh);
+
+    refresh();
+}
+
+function parseColorPagesRanges(rawInput, total) {
+    const input = (rawInput || '').trim();
+    if (!input) {
+        return { count: 0, normalized: '-', messages: [] };
+    }
+
+    const tokens = input.split(',');
+    const ranges = [];
+    const invalidTokens = [];
+    const correctedTokens = [];
+    let outOfRange = false;
+
+    const parsePositiveInt = (value) => {
+        if (!/^\d+$/.test(value)) return null;
+        const num = Number(value);
+        return Number.isFinite(num) && num >= 1 ? num : null;
+    };
+
+    tokens.forEach((token) => {
+        const cleaned = token.trim();
+        if (!cleaned) return;
+
+        const parts = cleaned.split('-').map(part => part.trim()).filter(Boolean);
+        if (parts.length === 1) {
+            const value = parsePositiveInt(parts[0]);
+            if (value === null) {
+                invalidTokens.push(cleaned);
+                return;
+            }
+            ranges.push([value, value]);
+            return;
+        }
+
+        if (parts.length === 2) {
+            const start = parsePositiveInt(parts[0]);
+            const end = parsePositiveInt(parts[1]);
+            if (start === null || end === null) {
+                invalidTokens.push(cleaned);
+                return;
+            }
+            if (start > end) {
+                correctedTokens.push(cleaned);
+                ranges.push([end, start]);
+            } else {
+                ranges.push([start, end]);
+            }
+            return;
+        }
+
+        invalidTokens.push(cleaned);
+    });
+
+    let clampedRanges = ranges;
+    if (total && total > 0) {
+        clampedRanges = [];
+        ranges.forEach(([start, end]) => {
+            if (end < 1 || start > total) {
+                outOfRange = true;
+                return;
+            }
+            const clampedStart = Math.max(1, start);
+            const clampedEnd = Math.min(total, end);
+            if (clampedStart !== start || clampedEnd !== end) {
+                outOfRange = true;
+            }
+            if (clampedStart <= clampedEnd) {
+                clampedRanges.push([clampedStart, clampedEnd]);
+            }
+        });
+    }
+
+    clampedRanges.sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    clampedRanges.forEach(([start, end]) => {
+        if (merged.length === 0) {
+            merged.push([start, end]);
+            return;
+        }
+        const last = merged[merged.length - 1];
+        if (start <= last[1] + 1) {
+            last[1] = Math.max(last[1], end);
+        } else {
+            merged.push([start, end]);
+        }
+    });
+
+    const normalized = merged.length
+        ? merged.map(([start, end]) => (start === end ? `${start}` : `${start}-${end}`)).join(', ')
+        : '-';
+
+    const count = merged.reduce((sum, [start, end]) => sum + (end - start + 1), 0);
+
+    const messages = [];
+    if (invalidTokens.length > 0) {
+        messages.push(`Valori non validi ignorati: ${formatTokenList(invalidTokens)}`);
+    }
+    if (correctedTokens.length > 0) {
+        messages.push(`Intervalli invertiti corretti: ${formatTokenList(correctedTokens)}`);
+    }
+    if (outOfRange) {
+        messages.push(`Valori fuori range${total ? ` (1-${total})` : ''} ignorati o tagliati.`);
+    }
+
+    return { count, normalized, messages };
+}
+
+function formatTokenList(tokens, maxItems = 5) {
+    if (tokens.length <= maxItems) {
+        return tokens.join(', ');
+    }
+    return `${tokens.slice(0, maxItems).join(', ')}...`;
+}
+
+function copyTextToClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        return navigator.clipboard.writeText(text);
+    }
+
+    return new Promise((resolve, reject) => {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.setAttribute('readonly', '');
+        textArea.style.position = 'absolute';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.select();
+        const success = document.execCommand('copy');
+        document.body.removeChild(textArea);
+        if (success) {
+            resolve();
+        } else {
+            reject(new Error('Copia non riuscita'));
+        }
+    });
 }
 

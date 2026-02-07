@@ -263,6 +263,45 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card mb-4" id="colorPagesTool">
+                <div class="card-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+                    <div>
+                        <h5 class="mb-1">Pagine a colori</h5>
+                        <small class="text-muted">Inserisci il totale facciate e gli intervalli a colori.</small>
+                    </div>
+                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#colorPagesBody" aria-expanded="true" aria-controls="colorPagesBody">
+                        Mostra/Nascondi
+                    </button>
+                </div>
+                <div class="collapse show" id="colorPagesBody">
+                    <div class="card-body">
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label for="colorPagesTotal" class="form-label">Totale facciate</label>
+                                <input type="number" class="form-control" id="colorPagesTotal" min="1" inputmode="numeric" placeholder="Es: 320">
+                            </div>
+                            <div class="col-md-8">
+                                <label for="colorPagesRanges" class="form-label">Pagine a colori (intervalli)</label>
+                                <input type="text" class="form-control" id="colorPagesRanges" placeholder="Es: 1-4, 7, 12-15">
+                                <small class="form-text text-muted">Separare con virgole. Usa il trattino per indicare un intervallo.</small>
+                            </div>
+                        </div>
+                        <div class="mt-3" aria-live="polite">
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <span class="badge bg-secondary" id="colorPagesCount">0 pagine a colori</span>
+                                <span class="badge bg-secondary" id="colorPagesPercent">—</span>
+                            </div>
+                            <div class="mt-2 small text-muted font-monospace" id="colorPagesNormalized">Intervalli normalizzati: -</div>
+                            <div class="mt-2 small text-danger d-none" id="colorPagesError"></div>
+                        </div>
+                        <div class="mt-3 d-flex flex-wrap gap-2">
+                            <button class="btn btn-outline-primary btn-sm" type="button" id="colorPagesClearBtn">Pulisci</button>
+                            <button class="btn btn-outline-secondary btn-sm" type="button" id="colorPagesCopyBtn" disabled>Copia intervalli</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
             
             <!-- Pannello Ricerca Avanzata -->
             <div id="searchPanel" class="card mb-4" style="display: none;">
